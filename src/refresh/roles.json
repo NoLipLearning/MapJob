@@ -1,0 +1,31 @@
+{
+  "_note": "The kinds of work the map ranks for, best first. Each family is a list of regular expressions matched against the job TITLE (lowercase). 'off' is checked first unless a 'keep' pattern matches. Edit freely; rerun: python3 -m unittest test_role",
+  "_assumed": "2026-12-07, from Eric's resume: B.A. Political Science (May 2026), campaign field work, 911 dispatch, seven years of guest-facing work, no clearance. Target: policy, legislative, campaign, research and program-support roles first; office, operations, customer-facing and trainee roles second; sales third.",
+  "score": {"core": 1.0, "adjacent": 0.7, "sales": 0.4, "other": 0.3, "off": 0.0},
+  "label": {"core": "Policy, government or program work", "adjacent": "Office, operations or people-facing work", "sales": "Sales role", "other": "Kind of work unclear from the title", "off": "Needs a trade, licence or technical background"},
+  "keep": ["telecommunicator", "program officer", "program analyst", "\\bpolicy\\b", "legislat", "public affairs", "government affairs", "contract(?:ing)? (?:specialist|officer)", "administrative officer", "911|dispatch|emergency communications", "management analyst"],
+  "off": [
+    "\\bmason\\b|pipefitter|plumb|electrician|carpent|\\bhvac\\b|mechanic|welder|machinist|painter|\\blaborer|maintenance|custodia|janitor|groundskeep|gardener|housekeep|\\boperator\\b|warehouse|forklift|roofer|installer|technician",
+    "\\bcook\\b|\\bchef\\b|dishwasher|barista|bartender|\\bserver\\b|food service",
+    "\\bdriver\\b|\\bcdl\\b|\\bpilot\\b|animal keeper|veterinar|zookeeper",
+    "nurs|\\brn\\b|\\blpn\\b|physician|medical (?:assistant|officer|technologist)|dental|dentist|therap|pharmac|clinical|psycholog|patholog|radiolog|social worker|surgeon|paramedic|\\bemt\\b",
+    "software|developer|engineer|devops|cyber|data scientist|scientist|architect|\\bit specialist|information technology|network administrator|systems administrator|database|\\bpega\\b|programmer|infosec|full[- ]stack",
+    "police|deportation officer|correctional|border protection|customs and border|criminal investigator|special agent|security guard|security officer|firefighter|detention|air marshal",
+    "case officer|targeting officer|collection management|operations officer|watch officer|staff operations|polygraph examiner|telecommunications services officer|diplomatic technology|\\bgeoint\\b|linguist",
+    "attorney|\\bcounsel\\b|accountant|auditor|\\bcpa\\b|actuar|chemist|biologist|physicist|economist|statistician|surveyor|pharmacist|librarian",
+    "locksmith|upholster|fabric worker|materials handler|mathematician|meteorolog|cartograph|\\bsme\\b|\\boracle\\b|palantir|law degree|airway|air traffic|electronics|operations research|production controller",
+    "student trainee|\\bpathways (?:intern|student)|\\bstudent\\b"
+  ],
+  "core": [
+    "\\bpolic(?:y|ies)\\b|legislat|congress|government (?:affairs|relations)|public (?:affairs|policy|administration)|politic|campaign|advocacy|lobby|election",
+    "research (?:assistant|associate|analyst|coordinator|intern)|program (?:assistant|associate|coordinator|analyst|specialist|support|officer|intern)|management (?:and program )?analyst|staff assistant|constituent|caseworker",
+    "outreach|community (?:engagement|relations|organi[sz]er|affairs)|\\borgani[sz]er\\b|civic|international (?:affairs|relations|development)|foreign affairs|grants|membership|development (?:assistant|associate|coordinator)|communications|public relations|media relations"
+  ],
+  "adjacent": [
+    "administrative|admin\\b|office (?:assistant|coordinator|manager|associate)|executive assistant|receptionist|secretary|clerk|records|scheduler",
+    "operations (?:assistant|associate|coordinator|analyst|specialist)|project (?:coordinator|assistant|analyst|associate)|coordinator|logistics|procurement|contract(?:ing)? (?:specialist|officer|administrator)|compliance",
+    "human resources|\\bhr\\b|recruit|talent|customer|client|guest|member (?:services|experience)|front desk|concierge|event|hospitality|trainee|911|dispatch|emergency communications",
+    "paralegal|legal assistant|marketing|account (?:coordinator|manager|associate)|\\banalyst\\b|\\bassociate\\b|\\bassistant\\b|teller|banker|claims|benefits|eligibility|case aide|telecommunicator|ambassador|account representative"
+  ],
+  "sales": ["\\bsales\\b|account executive|business development|real estate agent|insurance agent|financial (?:advisor|representative)|wealth management|canvass|junior executive"]
+}

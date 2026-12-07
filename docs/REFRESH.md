@@ -90,6 +90,16 @@ Spec: `docs/superpowers/specs/2026-11-22-read-postings-apply-list-design.md`.
 7. Write each entry with `ArtifactData batch` `update` (its `patch`, `if_version` = its `version`), 50 per call.
 8. Report: read / unread by source, and Likely / Stretch / Long shot counts.
 
+### 6c. Re-score (whenever a rule changed, and at the end of every refresh)
+
+The rules are `src/refresh/roles.json` (kinds of work), `score.py` (weights) and `read_postings.can_get` (labels). Jobs already in the database keep their old fit and label until re-scored:
+
+```bash
+cd src/refresh && python3 rescore.py --existing $S/existing.json --profile $S/profile.json --out $S/rescore.json
+```
+
+Write each entry as an `update` with its `patch` (only `fit`, `fitWhy`, `canGet`; never `status`). An unread posting is labelled `unread`, never `likely`. A title that needs a trade, licence or technical background is `not a fit` and its fit is capped at 25.
+
 ### 7. Write
 
 One `ArtifactData batch` call to the artifact:

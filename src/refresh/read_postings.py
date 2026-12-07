@@ -8,6 +8,7 @@ from datetime import date, datetime
 
 from normalize import classify_clearance
 from feeds import to_text
+from role import family
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "posting_cache")
@@ -238,10 +239,18 @@ def extract(text, today):
 
 # ---------- labels ----------
 
-def can_get(read):
-    """likely / stretch / long shot for a recent grad with a bachelor's, no clearance, open to sponsored clearance. Unknown = no barrier."""
+INTERN = re.compile(r"\bintern(?:ship)?\b", re.I)
+
+
+def can_get(read, title=None):
+    """not a fit / unread / likely / stretch / long shot, for a 2026 bachelor's graduate with no clearance who is open to a sponsored one.
+    'unread' = nobody has read the posting, so there is no verdict yet (it used to count as likely)."""
     r = read or {}
     years, deg, cl = r.get("years"), r.get("degree"), r.get("clearance")
+    if title is not None and family(title) == "off":
+        return {"label": "not a fit", "why": "Needs a trade, licence or technical background (from the title)"}
+    if r.get("from") in (None, "title") and not any(r.get(k) not in (None, "unknown", False) for k in ("years", "degree", "clearance", "licence", "federal")):
+        return {"label": "unread", "why": "Posting not read yet: open it before you count on it"}
     long_, stretch = [], []
     if isinstance(years, int) and years >= 3: long_.append("%d+ years of experience required" % years)
     if cl == "required" and r.get("activeAtHire"): long_.append("an active clearance is required at hire")
@@ -249,13 +258,15 @@ def can_get(read):
     if r.get("licence"): long_.append("a professional licence is required")
     if years == 2: stretch.append("2 years of experience required")
     if deg == "specialist": stretch.append("a specialist degree is required")
+    if cl == "required" and not r.get("activeAtHire"): stretch.append("a clearance is required (the employer would have to sponsor you)")
+    if title is not None and INTERN.search(title): stretch.append("internship: many are for current students, check eligibility")
     if r.get("federal") and not long_ and not stretch:
         return {"label": "likely", "why": "Federal posting: qualify with experience or education at the listed grade (check the posting)"}
     unknown = [w for k, w in (("years", "experience not stated"), ("degree", "degree not stated"), ("clearance", "clearance not stated")) if r.get(k) in (None, "unknown")]
     tail = (" (" + ", ".join(unknown) + ")") if unknown else ""
     if long_: return {"label": "long shot", "why": "; ".join(long_).capitalize() + tail}
     if stretch: return {"label": "stretch", "why": "; ".join(stretch).capitalize() + tail}
-    return {"label": "likely", "why": ("Nothing in the posting rules you out" if r.get("from") != "title" else "Posting not read yet") + tail}
+    return {"label": "likely", "why": "Nothing in the posting rules you out" + tail}
 
 
 def _norm(s):
@@ -293,7 +304,7 @@ def build_reads(existing, fetched, plain, indeed_text, today):
         h = hashlib.sha1(text.encode()).hexdigest() if text else None
         p = plain.get(jid) or {}
         if old and h and old.get("hash") == h and not p: continue
-        if old and not h and old.get("from") == "title" and j.get("canGet"): continue
+        if old and not h and old.get("from") == "title" and j.get("canGet") == can_get(old, j.get("title")): continue
         ex = extract(text, today) if text else {}
         what = p.get("what") if text else None
         read = {"at": today.isoformat(), "from": src_from,
@@ -304,7 +315,7 @@ def build_reads(existing, fetched, plain, indeed_text, today):
                 "deadline": (fx or {}).get("deadline") or ex.get("deadline") or j.get("deadline"),
                 "howApply": "employer site" if kind == "usajobs" and text and re.search(r"do not apply (?:through|via|on) usa ?jobs", text, re.I) else HOW.get(kind), "applyUrl": (fx or {}).get("applyUrl") or j.get("url"), "hash": h}
         if not read["musts"] and old.get("hash") == h and old.get("musts"): read["musts"] = old["musts"]
-        w = {"id": jid, "patch": {"read": read, "canGet": can_get(read)}}
+        w = {"id": jid, "patch": {"read": read, "canGet": can_get(read, j.get("title"))}}
         if "_version" in j: w["version"] = j["_version"]
         out.append(w)
     return out

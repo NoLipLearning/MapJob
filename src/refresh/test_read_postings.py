@@ -115,8 +115,22 @@ class CanGet(unittest.TestCase):
         self.assertEqual(rp.can_get({"licence": True})["label"], "long shot")
 
     def test_unknowns_listed(self):
-        g = rp.can_get({})
+        g = rp.can_get({"from": "posting"})
         self.assertEqual(g["label"], "likely"); self.assertIn("experience not stated", g["why"])
+
+    def test_unread_is_not_likely(self):
+        self.assertEqual(rp.can_get({})["label"], "unread")
+        self.assertEqual(rp.can_get({"from": "title"}, "Program Assistant")["label"], "unread")
+
+    def test_trade_title_is_not_a_fit(self):
+        self.assertEqual(rp.can_get({"from": "posting", "years": 0}, "Pipefitter")["label"], "not a fit")
+        self.assertEqual(rp.can_get({"from": "title"}, "Mason")["label"], "not a fit")
+
+    def test_required_clearance_without_active_is_stretch(self):
+        self.assertEqual(rp.can_get({"from": "posting", "clearance": "required", "activeAtHire": False}, "Program Analyst")["label"], "stretch")
+
+    def test_internship_is_stretch(self):
+        self.assertEqual(rp.can_get({"from": "posting", "years": 0}, "Government Affairs Intern")["label"], "stretch")
 
     def test_musts_ok_drops_invented(self):
         self.assertEqual(rp.musts_ok(["Bachelor's degree", "5 years Python"], "Requires a bachelor's  degree."), ["Bachelor's degree"])
@@ -194,7 +208,7 @@ class ReviewFindings(unittest.TestCase):
 
     def test_preferred_years_ignored(self):
         self.assertIsNone(self.ex("3+ years of experience preferred.")["years"])
-        self.assertEqual(rp.can_get(dict(self.ex("3+ years of experience preferred."), activeAtHire=False))["label"], "likely")
+        self.assertEqual(rp.can_get(dict(self.ex("3+ years of experience preferred."), activeAtHire=False, **{"from": "posting"}))["label"], "likely")
 
     def test_preferred_only_degree_is_not_required(self):
         self.assertIsNone(self.ex("Master's degree preferred.")["degree"])
