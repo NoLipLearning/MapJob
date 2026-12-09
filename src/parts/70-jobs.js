@@ -7,15 +7,17 @@ PARTS.push(function (app) {
   const EN_TAG = { yes: "Entry level", maybe: "Some experience asked" };
   const SRC = { indeed: "Indeed", usajobs: "USAJOBS", greenhouse: "Greenhouse", lever: "Lever", careers: "Careers page", web: "Web", linkedin: "LinkedIn alert", handshake: "Handshake alert", "saved-linkedin": "LinkedIn (saved)", "saved-handshake": "Handshake (saved)", "saved-other": "Saved" };
   // ---- facets (Indeed-style filters with counts) and sorting ----
-  const FKEY = "reston-map-jobfacets", SKEY = "reston-map-sort-jobs";
+  const FKEY = "reston-map-jobfacets2";  // 2: new default view (2026-12 rules), so an old saved filter set does not bring back the hidden groups
+  const  SKEY = "reston-map-sort-jobs";
   const F_SRC = [["indeed", "Indeed"], ["linkedin", "LinkedIn"], ["handshake", "Handshake"], ["usajobs", "USAJOBS"], ["greenhouse", "Greenhouse"], ["lever", "Lever"], ["careers", "Careers"], ["saved", "Saved"]];
   const F_CL = [["none", "No clearance"], ["sponsor", "Can be sponsored"], ["unknown", "Not stated"], ["required", "Needs clearance"]];
   const F_EN = [["yes", "Entry level"], ["maybe", "Some experience"], ["unknown", "Not stated"], ["no", "Experienced"]];
   const F_POSTED = [["any", "Any"], ["7", "7 days"], ["30", "30 days"]];
   const SORTS = [["apply", "Apply order"], ["fit", "Best fit"], ["new", "Newest"], ["close", "Closing soon"], ["near", "Closest"]];
-  const F_CG = [["likely", "Likely"], ["stretch", "Stretch"], ["long shot", "Long shot"], ["unread", "Not read yet"]];
+  const F_CG = [["likely", "Likely"], ["stretch", "Stretch"], ["unread", "Not read yet"], ["long shot", "Long shot"], ["not a fit", "Not a fit"], ["closed", "Closed"]];
+  const CG_DEFAULT = ["likely", "stretch", "unread"];  // the shortlist: open jobs he could get, plus ones nobody has read yet
   const F_PAY = [["50", "$50k+"], ["low", "Under $50k"], ["unk", "Not listed"]];
-  const fdefaults = () => ({ src: F_SRC.map(o => o[0]), cl: ["none", "sponsor", "unknown"], en: F_EN.map(o => o[0]), posted: "any", pb: ["50", "unk"], cg: F_CG.map(o => o[0]) });
+  const fdefaults = () => ({ src: F_SRC.map(o => o[0]), cl: ["none", "sponsor", "unknown"], en: F_EN.map(o => o[0]), posted: "any", pb: ["50", "unk"], cg: CG_DEFAULT.slice() });
   const payKey = j => j.payMin == null ? "unk" : j.payMin >= 50000 ? "50" : "low";
   let FS = fdefaults(), sortBy = "apply", facetsOpen = !matchMedia("(max-width: 900px)").matches, refocus = null; // phones start with the facets folded away
   (function loadFacets() {
@@ -48,17 +50,20 @@ PARTS.push(function (app) {
   const facetsDefault = () => { const d = fdefaults(); return ["src", "cl", "en", "pb", "cg"].every(k => d[k].length === FS[k].length && d[k].every(x => FS[k].includes(x))) && FS.posted === "any"; };
   const closeOf = j => { const d = (j.read && j.read.deadline) || j.deadline; return ISO.test(d || "") ? d : ""; };
   const isUnread = j => !j.read || j.read.from === "title";
-  const cgKey = j => isUnread(j) ? "unread" : (j.canGet && j.canGet.label) || "likely";
-  const CG_RANK = { likely: 0, stretch: 1, "long shot": 2 };
-  const cgRank = j => CG_RANK[(j.canGet && j.canGet.label) || "likely"] ?? 0;
   const isClosed = j => { const c = closeOf(j); return !!c && c < today(); };
+  // one group per job: closed wins, then "not a fit" (from the title), then unread (no verdict yet), then the posting's verdict
+  const cgLabel = j => { const l = j.canGet && j.canGet.label; return l === "not a fit" ? l : isUnread(j) ? "unread" : (l && l !== "unread" ? l : "likely"); };
+  const cgKey = j => isClosed(j) && j.status !== "saved" && j.status !== "applied" ? "closed" : cgLabel(j);
+  // Apply order = fit, marked down when the verdict is weaker, so a strong unread job still beats a weak likely one
+  const CG_PENALTY = { likely: 0, unread: 5, stretch: 10, "long shot": 40, "not a fit": 60 };
+  const applyScore = j => (j.fit == null ? 0 : j.fit) - (CG_PENALTY[cgLabel(j)] || 0);
   function distOf(j) {
     const ll = j.loc && typeof j.loc.lat === "number" ? j.loc : (empOf(j) || null); if (!ll) return Infinity;
     const h = app.homeLL(), lon = ll.lon; return typeof lon === "number" ? app.miles(h[0], h[1], ll.lat, lon) : Infinity;
   }
   const newest = (a, b) => String(b.posted || b.firstSeen || "").localeCompare(String(a.posted || a.firstSeen || ""));
   const SORT_FN = {
-    apply: (a, b) => (isClosed(a) - isClosed(b)) || ((a.status === "applied") - (b.status === "applied")) || (cgRank(a) - cgRank(b))
+    apply: (a, b) => (isClosed(a) - isClosed(b)) || ((a.status === "applied") - (b.status === "applied")) || (applyScore(b) - applyScore(a))
       || (() => { const x = closeOf(a), y = closeOf(b); return x && y ? x.localeCompare(y) : x ? -1 : y ? 1 : 0; })() || byFit(a, b),
     fit: (a, b) => byFit(a, b),
     new: (a, b) => newest(a, b) || byFit(a, b),
@@ -153,7 +158,8 @@ PARTS.push(function (app) {
   // ---------- rendering ----------
   const tags = j => [CL_TAG[j.clearance] || CL_TAG.unknown, EN_TAG[j.entry]].filter(Boolean).map(t => `<span class="tag">${esc(t)}</span>`).join("");
   const metaLine = j => { const bits = []; if (j.checked) bits.push("Checked " + fmtDate(j.checked)); if (closeOf(j)) bits.push("Closes " + fmtDate(closeOf(j))); return bits.length ? `<div class="jmeta">${bits.map(esc).join(" &middot; ")}</div>` : ""; };
-  const CG_LABEL = { likely: "Likely", stretch: "Stretch", "long shot": "Long shot" };
+  const CG_LABEL = { likely: "Likely", stretch: "Stretch", "long shot": "Long shot", unread: "Not read yet", "not a fit": "Not a fit" };
+  const CG_CLASS = { likely: "likely", stretch: "stretch", "long shot": "long", unread: "unread", "not a fit": "long" };
   const DEG = { none: "No degree", bachelor: "Bachelor's", master: "Master's", doctorate: "Doctorate", specialist: "Specialist degree" };
   const HOW = { usajobs: "via USAJOBS", "employer site": "via employer site", indeed: "via Indeed" };
   function factsLine(r) {
@@ -176,7 +182,7 @@ PARTS.push(function (app) {
       <div class="jfit" title="Fit with your background (0 to 100)">${j.fit == null ? "–" : j.fit}</div>
       <div class="js">${where || esc(SRC[j.source] || "")}</div>
       <div class="jtags">${tags(j)}${j.pay ? `<span class="tag">${esc(j.pay)}</span>` : ""}</div>
-      ${(() => { const cg = j.canGet && CG_LABEL[j.canGet.label] ? `<span class="pill jcan cg-${j.canGet.label === "long shot" ? "long" : j.canGet.label}" title="${esc(j.canGet.why || "")}">${CG_LABEL[j.canGet.label]}</span>` : "", bits = [cg, isClosed(j) ? '<span class="pill soft">Closed</span>' : "", isUnread(j) ? '<span class="tag jtitleonly">Unread (title only)</span>' : ""].filter(Boolean); return bits.length ? `<div class="jcanrow">${bits.join(" ")}</div>` : ""; })()}
+      ${(() => { const l = j.canGet || isUnread(j) ? cgLabel(j) : "", why = l === "unread" ? "Nobody has read this posting yet. Open it before you count on it." : (j.canGet && j.canGet.why) || "", cg = CG_LABEL[l] ? `<span class="pill jcan cg-${CG_CLASS[l]}" title="${esc(why)}">${CG_LABEL[l]}</span>` : "", bits = [cg, isClosed(j) ? '<span class="pill soft">Closed</span>' : "", isUnread(j) ? '<span class="tag jtitleonly">Unread (title only)</span>' : ""].filter(Boolean); return bits.length ? `<div class="jcanrow">${bits.join(" ")}</div>` : ""; })()}
       ${j.read && j.read.what ? `<div class="jwhat">${esc(j.read.what)}</div>` : ""}
       ${factsLine(j.read) ? `<div class="jfacts">${esc(factsLine(j.read))}</div>` : ""}
       ${metaLine(j)}
@@ -201,7 +207,10 @@ PARTS.push(function (app) {
     pendNow = new Set(pendGet());
     const pool = poolJobs(), list = pool.filter(j => passes(j, null)), cmp = SORT_FN[sortBy];
     const emp = empFilter && app.E.find(e => e.id === empFilter);
-    const saved = list.filter(j => j.status === "saved").sort(cmp), rest = list.filter(j => j.status !== "saved").sort(cmp);
+    const saved = list.filter(j => j.status === "saved").sort(cmp), rest0 = list.filter(j => j.status !== "saved").sort(cmp);
+    // the same job listed several times (other towns, other sites): show the first in the current order, fold the rest
+    const dupKey = j => (String(j.employer || "") + "|" + String(j.title || "")).toLowerCase().replace(/[^a-z0-9|]+/g, " ").trim(), seenKeys = new Set();
+    const rest = rest0.filter(j => { const k = dupKey(j); if (j.status === "applied" || k === "|" || !j.employer) return true; if (seenKeys.has(k)) return false; seenKeys.add(k); return true; }), folded = rest0.length - rest.length;
     const when = meta && meta.lastRun ? "Last refreshed " + esc(meta.lastRun) + "." : "Not refreshed yet.";
     const unread = pool.filter(isUnread).length;
     let h = `<p class="jcounter" role="status">Applied this week: ${weekApplied()} · Unread: ${unread}</p><div class="jhead"><p class="intro">${when} Ask Claude to “refresh my map” for new openings.</p><button type="button" class="btn sm" id="job-save">Save a job</button></div>`;
@@ -212,6 +221,7 @@ PARTS.push(function (app) {
     else if (!list.length) h += `<div class="kit-empty"><b>No openings match these filters.</b>Turn a filter off, or <button type="button" class="btn sm" id="jf-reset2">Reset filters</button></div>`;
     if (saved.length) h += `<h3 class="jsec">Saved by you</h3>` + saved.map(row).join("");
     if (rest.length) h += (saved.length ? `<h3 class="jsec">Openings</h3>` : "") + rest.map(row).join("");
+    if (folded) h += `<p class="kit-note">${folded} repeat listing${folded === 1 ? "" : "s"} of the same job at the same employer ${folded === 1 ? "is" : "are"} folded into the row above.</p>`;
     el.innerHTML = h;
     const fd = el.querySelector("#jfacets"); if (fd) fd.addEventListener("toggle", () => { facetsOpen = fd.open; try { localStorage.setItem(FKEY + "-open", String(fd.open)); } catch (_) {} });
     el.querySelectorAll("[data-fg]").forEach(b => b.onclick = () => {

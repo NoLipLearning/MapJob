@@ -5,7 +5,7 @@ const vendor = f => fs.readFileSync(path.join(__dirname, 'vendor', f));
 const url = process.argv[2] || 'http://localhost:8765/reston-hiring-map.html';
 const JOBS = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'applylist.json')));
 const res = []; const ok = (c, m) => res.push((c ? 'PASS ' : 'FAIL ') + m);
-const seed = `window.__FAKE_OPTS = {}; window.__FAKE_STORE = { docs: Object.assign({ "meta/refresh": { lastRun: "2026-11-22" } }, ${JSON.stringify(Object.fromEntries(JOBS.map(j => ['jobs/' + j.id, j])))}), subs: [], writes: [] };`;
+const seed = `if (!window.__NO_SEED_FACETS && !localStorage.getItem('reston-map-jobfacets2')) localStorage.setItem('reston-map-jobfacets2', JSON.stringify({ cg: ['likely', 'stretch', 'unread', 'long shot', 'not a fit', 'closed'] })); window.__FAKE_OPTS = {}; window.__FAKE_STORE = { docs: Object.assign({ "meta/refresh": { lastRun: "2026-11-22" } }, ${JSON.stringify(Object.fromEntries(JOBS.map(j => ['jobs/' + j.id, j])))}), subs: [], writes: [] };`;
 async function open(ctx) {
   const p = await ctx.newPage(); p.errs = [];
   p.on('pageerror', e => p.errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/fonts\.g|net::ERR|favicon/.test(m.text())) p.errs.push(m.text()); });
@@ -21,7 +21,8 @@ const rows = p => p.evaluate(() => [...document.querySelectorAll('#list .jobrow'
   let p = await open(ctx);
   ok(await p.evaluate(() => document.getElementById('sort-jobs').value) === 'apply', 'default sort is Apply order');
   let order = await rows(p);
-  ok(order[0] === 'usajobs-likely', 'first row is the likely job: ' + order.join(','));
+  ok(order.slice(0, 4).join(',') === 'usajobs-stretch,usajobs-likely,usajobs-long,indeed-noread', 'apply order weighs fit against the verdict (stretch 90-10, likely 60, long shot 95-40, unread 40-5): ' + order.join(','));
+  ok(await p.evaluate(() => document.querySelector('[data-job="indeed-noread"] .jcan').textContent.trim()) === 'Not read yet', 'unread job says Not read yet, not Likely');
   ok(order.slice(-2).includes('usajobs-closed') && order.slice(-2).includes('indeed-closed-title'), 'closed jobs are last');
   ok(await p.evaluate(() => document.querySelector('[data-job="usajobs-closed"]').textContent.includes('Closed')), 'closed job is tagged Closed');
   ok(await p.evaluate(() => document.querySelector('[data-job="indeed-closed-title"]').textContent.includes('Closed')), 'title-only closed job is tagged Closed');
@@ -64,5 +65,8 @@ const rows = p => p.evaluate(() => [...document.querySelectorAll('#list .jobrow'
   await p.evaluate(() => { localStorage.setItem('reston-map-apply-pending', JSON.stringify(['usajobs-stretch'])); window.__renders = 0; const o = app.refresh; app.refresh = (...a) => { window.__renders++; return o.apply(app, a); }; });
   for (let i = 0; i < 3; i++) { await p.evaluate(() => window.dispatchEvent(new Event('focus'))); await p.waitForTimeout(100); }
   ok(await p.evaluate(() => window.__renders) <= 1, 'returning to the tab re-asks only once for the same pending jobs: ' + await p.evaluate(() => window.__renders));
+  await p.evaluate(() => app.jobs.facets.reset()); await p.waitForTimeout(300);
+  const dflt = (await rows(p)).sort().join(',');
+  ok(dflt === 'indeed-noread,usajobs-likely,usajobs-stretch', 'default view is the shortlist: long shot, not a fit and closed are hidden: ' + dflt);
   await b.close(); console.log(res.join('\n')); process.exit(res.some(r => r.startsWith('FAIL')) ? 1 : 0);
 })();
